@@ -94,8 +94,8 @@ li.done>i:before{border-color:var(--blue);background:var(--blue)}li.done>i:after
 li.now>i:before{border-color:var(--fo)}
 li>span{padding-bottom:18px;font-weight:600}li small{display:block;font-size:14px;font-weight:400;color:var(--soft)}
 nav{position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:1px solid #DCE4EE;padding:6px 8px calc(8px + env(safe-area-inset-bottom))}
-nav div{max-width:560px;margin:0 auto;gap:4px}
-nav button{min-height:54px;padding:0;white-space:nowrap;background:none;color:var(--soft);font-size:13px;font-weight:600;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px}
+nav div{max-width:560px;margin:0 auto;display:flex;justify-content:space-between}
+nav button{min-width:48px;min-height:54px;padding:0 2px;white-space:nowrap;background:none;color:var(--soft);font-size:13px;font-weight:600;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px}
 nav button[aria-current=page]{color:var(--blue)}
 .empty{text-align:center;color:var(--soft);padding:32px 16px}
 .long{font-size:16px;line-height:1.45;margin:6px 0 10px;overflow-wrap:anywhere}
@@ -218,6 +218,23 @@ function listView() {
   ${f.length > S.shown ? `<button class="line" ${act('set', { shown: S.shown + 40 })}>Show more (${f.length - S.shown} left)</button>` : ''}</main>`;
 }
 
+// An RO is listed when it has MORE than this many open complaints.
+const MANY = 5;
+function manyView() {
+  const all = scope(), ros = [...groupBy(all, 'code').values()].filter((g) => g.length > MANY).sort((a, b) => b.length - a.length || b[0].high - a[0].high || b[0].age - a[0].age);
+  const max = ros.length ? ros[0].length : 1, total = ros.reduce((n, g) => n + g.length, 0);
+  const opt = (v, t) => `<option value="${esc(v)}"${v === S.dO ? ' selected' : ''}>${esc(t)}</option>`;
+  return `<header><h1 tabindex="-1">ROs with most complaints</h1><p class="sub" style="font-size:15px">${ros.length} ${ros.length === 1 ? 'RO has' : 'ROs have'} more than ${MANY} open complaints, ${total} in all.</p>
+  ${D.so ? `<label class="sel"><span>DO</span><select data-sel="dO">${opt('all', 'All DOs')}${D.dos.map((d) => opt(d, d)).join('')}</select></label>` : ''}</header>
+  <main style="gap:8px;padding-top:12px">${ros.length ? `${KEY}<div class="row small" style="display:flex;color:var(--soft)"><span>Most complaints first</span><span>Open</span></div>` : ''}
+  ${ros.slice(0, S.shown).map((g) => {
+    const c = g[0], k = (x) => count(g, (y) => y.group === x), n = { fo: k('fo'), aa: k('aa'), ven: k('ven') }, stop = count(g, (y) => y.stop), old = Math.max(...g.map((y) => y.age));
+    const seg = Object.keys(n).map((x) => n[x] ? `<i style="width:${n[x] / max * 97}%;background:var(--${x})"></i>` : '').join('');
+    return `<button class="item${c.high ? ' top' : ''}" style="align-items:center" ${act('list', { ro: c.code })} aria-label="${esc(c.ro)}, ${esc(place(c))}: ${g.length} open, ${n.fo} with FO, ${n.aa} in admin approval, ${n.ven} with vendor${c.high ? ', high-selling' : ''}"><span><strong>${esc(c.ro)}</strong><em>${esc(place(c))}</em><span class="track" style="margin:2px 0 7px">${seg}</span><span class="tags">${c.high ? HIGH : ''}${stop ? `<span class="tag red">${stop} sales stopped</span>` : ''}<span>Oldest ${days(old)}</span></span></span><span class="n"><b>${g.length}</b></span></button>`;
+  }).join('') || `<p class="empty">No RO has more than ${MANY} open complaints.</p>`}
+  ${ros.length > S.shown ? `<button class="line" ${act('set', { shown: S.shown + 40 })}>Show more (${ros.length - S.shown} left)</button>` : ''}</main>`;
+}
+
 function stopView() {
   const x = scope().filter((c) => c.stop), ros = [...groupBy(x, 'code').values()];
   return `<header><h1 tabindex="-1">Sales stopped${D.so ? (S.dO === 'all' ? ', all DOs' : ', ' + esc(S.dO) + ' DO') : ''}</h1><p class="sub" style="font-size:15px">${x.length} open complaints at ${ros.length} ROs. ${count(x, (c) => c.age > 30)} are over 30 days old.</p></header>
@@ -250,12 +267,12 @@ function accountView() {
 }
 
 function render(moved) {
-  const views = { login: loginView, account: accountView, home, list: listView, search: searchView, stop: stopView, detail, error: () => `<header><h1 tabindex="-1">EFMS Monitor</h1></header><main><p class="note" role="alert">${esc(note)}</p><button class="main" ${act('retry')}>Try again</button><button class="line" ${act('logout')}>Log out</button></main>` };
+  const views = { login: loginView, account: accountView, home, list: listView, search: searchView, stop: stopView, many: manyView, detail, error: () => `<header><h1 tabindex="-1">EFMS Monitor</h1></header><main><p class="note" role="alert">${esc(note)}</p><button class="main" ${act('retry')}>Try again</button><button class="line" ${act('logout')}>Log out</button></main>` };
   const wait = busy && !D && S.screen !== 'login', nav = !!D && !must && !['login', 'error'].includes(S.screen);
   const keep = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.sel || document.activeElement.dataset.act + '|' + document.activeElement.textContent.trim() : '';
   const tab = (k, t, d) => `<button ${act('tab', k)}${S.tab === k ? ' aria-current="page"' : ''}>${icon(d)}${t}</button>`;
   app.className = nav ? '' : 'nonav';
-  app.innerHTML = (wait || (token && busy && !D) ? '<header><h1 tabindex="-1">EFMS Monitor</h1></header><p class="empty" role="status">Loading complaints...</p>' : views[S.screen]()) + (nav ? `<nav aria-label="Main"><div class="g4">${tab('home', 'Overview', '<path d="M5 20v-7M12 20V5M19 20v-10"/>')}${tab('list', 'Complaints', '<path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/>')}${tab('search', 'Search', MAG)}${tab('stop', 'Sales stopped', '<circle cx="12" cy="12" r="9"/><path d="M12 7v6M12 16.500v.01"/>')}</div></nav>` : '');
+  app.innerHTML = (wait || (token && busy && !D) ? '<header><h1 tabindex="-1">EFMS Monitor</h1></header><p class="empty" role="status">Loading complaints...</p>' : views[S.screen]()) + (nav ? `<nav aria-label="Main"><div>${tab('home', 'Overview', '<path d="M5 20v-7M12 20V5M19 20v-10"/>')}${tab('list', 'Complaints', '<path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/>')}${tab('search', 'Search', MAG)}${tab('stop', 'Sales stopped', '<circle cx="12" cy="12" r="9"/><path d="M12 7v6M12 16.500v.01"/>')}${tab('many', 'Most open', '<path d="M4 5h16M4 10h12M4 15h8M4 20h4"/>')}</div></nav>` : '');
   if (moved) { scrollTo(0, 0); const h = app.querySelector('h1'); if (h) h.focus({ preventScroll: true }); }
   if (moved && S.screen === 'search') document.getElementById('q').focus({ preventScroll: true });
   else if (!moved && keep) { const el = [...app.querySelectorAll('[data-act],[data-sel]')].find((e) => (e.dataset.sel || e.dataset.act + '|' + e.textContent.trim()) === keep); if (el) el.focus({ preventScroll: true }); }
@@ -271,7 +288,7 @@ const actions = {
   list: (v) => go({ ...CLEAR, ...v, screen: 'list', tab: 'list' }),
   open: (no) => go({ id: no, screen: 'detail' }),
   do: (d) => go({ dO: d, screen: 'home', tab: 'home' }),
-  tab: (k) => go({ ...CLEAR, ...(S.screen === 'home' && k === 'stop' ? {} : top0()), screen: k, tab: k }),
+  tab: (k) => go({ ...CLEAR, ...(S.screen === 'home' && ['stop', 'many'].includes(k) ? {} : top0()), screen: k, tab: k }),
   forgot: () => { note = 'Ask your State Office admin to reset your password.'; render(); },
   retry: load,
   demo: (role) => { demoRole = role; token = 'demo'; load(); },
@@ -310,7 +327,7 @@ function demoApi(q) {
   const dos = ['Patna', 'Begusarai', 'Muzaffarpur', 'Dhanbad', 'Ranchi'], so = demoRole === 'SO', rows = [], iso = (back) => new Date(Date.UTC(2026, 11, 23 - back)).toISOString().slice(0, 10);
   const F = [['Storage Tank', 'Water ingress in Tank', 'Water is found in the tank during dip check.', 1], ['Dispensing Unit', 'Others', 'One dispensing unit has stopped delivering.', 1], ['Pipeline', 'Product Pipeline Leakage', 'Product line is leaking near the tank manhole.', 1], ['Electrical Panel', 'Electrical Fault', 'Main panel is tripping again and again.', 1], ['Air Compressor', 'Air Compressor not working', 'Air compressor is not building pressure.', 0], ['Yard Lighting', 'Faulty Lights', 'Two yard lights are not working.', 0], ['Hoarding', 'Maintenance', 'The hoarding flex is torn.', 0]];
   const A = [2, 41, 118, 12, 73, 205, 5, 58, 96, 24, 150, 33, 9], T = ['fo', 'ven', 'ven', 'fo', 'aa', 'ven', 'fo', 'ven'];
-  dos.forEach((d, di) => { for (let r = 0; r < 8; r++) for (let i = 0; i < 4 + (r * 7 + di * 3) % 9; i++) { const n = rows.length, f = F[(i * 3 + r) % 7], age = A[(i * 5 + r * 3 + di) % 13], st = T[(i * 3 + r) % 8], v = st === 'ven'; rows.push(['SAMPLE-' + (1001 + n), iso(age), d, 'Sample ' + (r + 1), 'S' + di + r + i % 4, 'Sample RO ' + di + r + i % 4, f[0], f[1], f[2], f[3] && (i + r) % 2 ? 'Yes' : 'No', f[3] && (i + r) % 2 ? 'MS, HSD' : '', st, '', v ? 'Sample Vendor ' + 'ABC'[n % 3] : '', v ? iso(Math.max(0, age - 4)) : '', v ? iso(age - 22) : '']); } });
+  dos.forEach((d, di) => { for (let r = 0; r < 8; r++) for (let i = 0; i < 4 + (r * 7 + di * 3) % 9 + (r === 2 ? 22 : 0); i++) { const n = rows.length, f = F[(i * 3 + r) % 7], age = A[(i * 5 + r * 3 + di) % 13], st = T[(i * 3 + r) % 8], v = st === 'ven'; rows.push(['SAMPLE-' + (1001 + n), iso(age), d, 'Sample ' + (r + 1), 'S' + di + r + i % 4, 'Sample RO ' + di + r + i % 4, f[0], f[1], f[2], f[3] && (i + r) % 2 ? 'Yes' : 'No', f[3] && (i + r) % 2 ? 'MS, HSD' : '', st, '', v ? 'Sample Vendor ' + 'ABC'[n % 3] : '', v ? iso(Math.max(0, age - 4)) : '', v ? iso(age - 22) : '']); } });
   return { ok: true, user: { id: 'sample', name: 'Sample user', post: so ? 'State Office' : 'Divisional Head', role: demoRole, dO: so ? null : 'Patna' }, dos: so ? dos : ['Patna'], asOf: '2026-12-23T18:00', highReady: true, limit: 200, sales: Object.fromEntries(rows.map((r) => [r[4], 60 + (r[4].slice(1) * 37) % 260])), rows: so ? rows : rows.filter((r) => r[2] === 'Patna') };
 }
 
